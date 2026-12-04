@@ -2568,14 +2568,18 @@ Q.renderEquation = function(question, container, opts, start) {
       if (down.length) redoxTasks.push({ key:"down", title:"哪个元素化合价降低了？", list:down });
 
       const parts = [];
-      reactants.forEach(part => parts.push({ f:part.f, unique:"r" + parts.length }));
-      products.forEach(part => parts.push({ f:part.f, unique:"p" + parts.length }));
+      reactants.forEach(part => parts.push({
+        f:part.f, n:Number(part.n) || 1, mark:part.mark || "", unique:"r" + parts.length
+      }));
+      products.forEach(part => parts.push({
+        f:part.f, n:Number(part.n) || 1, mark:part.mark || "", unique:"p" + parts.length
+      }));
       (question.distractors || []).forEach(f => parts.push({ f, unique:"d" + parts.length }));
       Q.shuffle(parts).forEach(part => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "part-chip";
-        chip.textContent = part.f;
+        chip.innerHTML = Chem.formulaPart(part);
         chip.draggable = true;
         chip.dataset.part = part.unique;
         chip.onclick = () => {
@@ -2603,10 +2607,13 @@ Q.renderEquation = function(question, container, opts, start) {
           const old = findChip(slot.part);
           if (old) old.hidden = false;
         }
+        const part = parts.find(item => item.unique === partId);
         const chip = findChip(partId);
         if (!chip) return;
         if (slots.some(item => item.part === partId && item !== slot)) return;
         slot.part = partId;
+        slot.n = Number(part?.n) || 1;
+        slot.markValue = slot.side === "p" ? part?.mark || "" : "";
         chip.hidden = true;
         selectedPart = null;
         chips.forEach(node => node.classList.remove("is-selected"));
@@ -2617,6 +2624,8 @@ Q.renderEquation = function(question, container, opts, start) {
         const chip = slot.part ? findChip(slot.part) : null;
         if (chip) chip.hidden = false;
         slot.part = null;
+        slot.n = 1;
+        slot.markValue = "";
         slot.wrong = false;
         redrawSlot(slot);
       };
@@ -2873,7 +2882,7 @@ Q.renderMethod = function(question, container, opts, start) {
         const p = document.createElement("p");
         p.className = "method-why";
         p.innerHTML = Chem.fmt(step.why);
-        current?.appendChild(p);
+        current?.node?.appendChild(p);
       };
 
       const renderOptions = () => {
@@ -2894,7 +2903,7 @@ Q.renderMethod = function(question, container, opts, start) {
           current.buttons.push(button);
           grid.appendChild(button);
         });
-        current.appendChild(grid);
+        current.node.appendChild(grid);
       };
 
       const answerCurrent = value => {
@@ -2925,8 +2934,8 @@ Q.renderMethod = function(question, container, opts, start) {
         }
         current.buttons?.forEach(button => { button.disabled = true; });
         appendWhy(current.step);
-        Q.feedback(current, ok, ok ? "这一步对了" : "记下这一步", "按空格继续下一步。");
-        Q.flash(current, ok);
+        Q.feedback(current.node, ok, ok ? "这一步对了" : "记下这一步", "按空格继续下一步。");
+        Q.flash(current.node, ok);
       };
 
       const showStep = () => {
