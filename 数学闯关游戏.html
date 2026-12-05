@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="night">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="MathQuest：纯前端本地运行的数学闯关学习与遗忘曲线复习工具。">
+  <title>MathQuest · 数学闯关</title>
+
+  <!--
+    离线使用说明：
+    Markdown、公式与化学式所需的依赖均已放在 libs 文件夹中。
+    直接双击打开本页面即可使用，不需要联网加载 CDN。
+  -->
+
+  <link rel="stylesheet" href="libs/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="libs/marked.min.js"></script>
+  <script defer src="libs/katex.min.js"></script>
+  <script defer src="libs/mhchem.min.js"></script>
+  <script defer src="db.js"></script>
+  <script defer src="srs.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="speech.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <button id="mobileSidebarBtn" class="icon-button mobile-only" type="button" aria-label="打开资料库">☰</button>
+      <a class="brand" href="#home" id="brandHomeBtn" aria-label="返回资料库首页">
+        <span class="brand-mark" aria-hidden="true">MQ</span>
+        <span>
+          <strong>MathQuest</strong>
+          <small>理解 · 解题 · 记住</small>
+        </span>
+      </a>
+      <div class="topbar-center">
+        <button id="todayDueTopBtn" class="due-pill-button" type="button">
+          今日待复习：<strong id="todayDueTopCount">0</strong> 个
+        </button>
+        <button id="startAllReviewTopBtn" class="button button-secondary compact" type="button">开始全部复习</button>
+        <button id="newImportTopBtn" class="button button-primary compact" type="button">＋ 导入资料</button>
+        <span id="librarySummary" class="topbar-note">资料保存在本机</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="missingImagesTopBtn" class="icon-button" type="button" title="缺图清单" aria-label="打开缺图清单">🖼️</button>
+        <button id="themeToggleBtn" class="icon-button" type="button" title="切换日间/夜间主题" aria-label="切换主题">☾</button>
+        <button id="settingsBtn" class="icon-button" type="button" title="设置" aria-label="打开设置">⚙</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside id="sidebar" class="sidebar" aria-label="资料库侧栏">
+        <div class="sidebar-heading">
+          <div>
+            <p class="eyebrow">LIBRARY</p>
+            <h2>我的资料库</h2>
+          </div>
+          <button id="closeSidebarBtn" class="icon-button mobile-only" type="button" aria-label="关闭资料库">×</button>
+        </div>
+
+        <div class="import-actions">
+          <button id="newImportBtn" class="button button-primary" type="button">
+            <span>新学导入</span><small>从头闯关</small>
+          </button>
+          <button id="reviewImportBtn" class="button button-secondary" type="button">
+            <span>复习导入</span><small>快速回顾</small>
+          </button>
+          <button id="newFolderBtn" class="button button-ghost new-folder-button" type="button">
+            <span>＋ 新建文件夹</span>
+          </button>
+        </div>
+
+        <div class="due-review-card">
+          <div>
+            <span>今日待复习</span>
+            <strong id="todayDueSideCount">0</strong>
+          </div>
+          <button id="startAllReviewBtn" class="button button-primary compact" type="button">开始全部复习</button>
+          <button id="mistakeBookBtn" class="button button-ghost compact" type="button">
+            错题本（<span id="wrongBookCount">0</span>）
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-row">
+            <h3>文件夹</h3>
+            <span id="folderHint" class="count-badge">0</span>
+          </div>
+          <nav id="folderTree" class="folder-tree" aria-label="文件夹树">
+            <button class="folder-item is-active" type="button" data-folder-id="all">
+              <span class="folder-icon">▣</span><span>全部资料</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-section grow">
+          <div class="section-row">
+            <h3>学习资料</h3>
+            <span id="materialCount" class="count-badge">0</span>
+          </div>
+          <div id="libraryList" class="library-list"></div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="missingImagesBtn" class="sidebar-footer-button" type="button">
+            <span>🖼️ 缺图清单</span><span id="missingImageBadge" class="count-badge">0</span>
+          </button>
+          <button id="demoBtn" class="sidebar-footer-button" type="button">
+            <span>🧪 通用十题型示例</span><span class="tiny-arrow">→</span>
+          </button>
+        </div>
+      </aside>
+      <button id="sidebarCollapseBtn" class="sidebar-collapse-button" type="button" aria-label="折叠资料库" aria-expanded="true">‹</button>
+
+      <main id="mainContent" class="main-content">
+        <section id="homeView" class="view home-view" aria-labelledby="homeTitle">
+          <div class="hero">
+            <div class="hero-copy">
+              <p class="eyebrow">LOCAL-FIRST LEARNING</p>
+              <h1 id="homeTitle">不是“看过”，<br>而是真的<span>学会。</span></h1>
+              <p>导入 math-quest-v1 数学资料，以单选和连续题组逐步检查理解。数据只保存在这台电脑。</p>
+              <div class="hero-actions">
+                <button id="heroNewImportBtn" class="button button-primary large" type="button">导入第一份资料</button>
+                <button id="heroDemoBtn" class="button button-ghost large" type="button">打开通用十题型示例</button>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="orbit orbit-one"></div>
+              <div class="orbit orbit-two"></div>
+              <div class="hero-core">
+                <span class="core-number">∑</span>
+                <span class="core-label">数学闯关</span>
+              </div>
+              <span class="floating-tag tag-one">判断</span>
+              <span class="floating-tag tag-two">配对</span>
+              <span class="floating-tag tag-three">排序</span>
+              <span class="floating-tag tag-four">纠错</span>
+            </div>
+          </div>
+
+          <div class="home-grid">
+            <article class="panel welcome-panel">
+              <div class="panel-kicker">开始之前</div>
+              <h2>让每次答题都有反馈</h2>
+              <p>答错会立即进入同一知识点的补救题；仍没掌握的内容会稍后换一种题型再次出现。</p>
+              <ol class="step-list">
+                <li><span>01</span>导入 JSON 资料</li>
+                <li><span>02</span>补上资料引用的图片</li>
+                <li><span>03</span>从第一关开始学习</li>
+              </ol>
+            </article>
+            <article class="panel recent-panel">
+              <div class="section-row">
+                <div>
+                  <div class="panel-kicker">继续学习</div>
+                  <h2>最近打开</h2>
+                </div>
+                <span class="status-dot">本机</span>
+              </div>
+              <div id="recentMaterial" class="recent-empty">
+                <p>还没有学习资料。</p>
+                <button id="recentImportBtn" class="text-button" type="button">导入 JSON →</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="home-footnote">
+            <span>⌘ 支持键盘作答</span>
+            <span>Space 翻卡</span>
+            <span>1–4 选答案</span>
+            <span>H 查看提示</span>
+          </div>
+        </section>
+
+        <section id="courseView" class="view course-view is-hidden" aria-labelledby="courseTitle">
+          <div class="view-toolbar">
+            <button id="courseBackBtn" class="button button-ghost compact" type="button">← 返回资料库</button>
+            <div class="toolbar-meta">
+              <span id="coursePartText"></span>
+              <button id="courseMemoryBtn" class="button button-ghost compact" type="button">必背清单</button>
+              <button id="courseManageImagesBtn" class="button button-ghost compact" type="button">管理图片</button>
+              <button id="courseRestartBtn" class="button button-ghost compact" type="button">重新学习</button>
+              <button id="courseStartReviewBtn" class="button button-secondary compact" type="button">复习模式</button>
+              <button id="courseStartLearnBtn" class="button button-primary compact" type="button">继续闯关</button>
+            </div>
+          </div>
+          <header class="course-header">
+            <p class="eyebrow">COURSE MAP</p>
+            <h1 id="courseTitle">课程标题</h1>
+            <p id="courseGoal" class="course-subtitle"></p>
+            <div class="course-stats">
+              <div><strong id="courseLevelCount">0</strong><span>关卡</span></div>
+              <div><strong id="coursePointCount">0</strong><span>知识点</span></div>
+              <div><strong id="courseQuestionCount">0</strong><span>题目</span></div>
+              <div><strong id="courseProgressCount">0%</strong><span>已通过</span></div>
+            </div>
+          </header>
+          <div id="courseMap" class="course-map"></div>
+          <section id="finalSection" class="final-section is-hidden">
+            <div>
+              <p class="eyebrow">FINAL CHALLENGE</p>
+              <h2>融合挑战</h2>
+              <p>用一组综合题检查多个知识点能否一起运用。</p>
+            </div>
+            <button id="startFinalBtn" class="button button-primary large" type="button">进入最终关</button>
+          </section>
+        </section>
+
+        <section id="mistakesView" class="view mistakes-view is-hidden" aria-labelledby="mistakesTitle">
+          <div class="view-toolbar">
+            <button id="mistakesBackBtn" class="button button-ghost compact" type="button">← 返回资料库</button>
+            <button id="startWrongReviewTopBtn" class="button button-primary compact" type="button">一键专项重练错题</button>
+          </div>
+          <header class="course-header mistakes-header">
+            <p class="eyebrow">WRONG BOOK</p>
+            <h1 id="mistakesTitle">错题本</h1>
+            <p class="course-subtitle">集中查看薄弱知识点。专项重练时，一次无提示答对即可移出错题本。</p>
+            <div class="course-stats">
+              <div><strong id="mistakesTotalCount">0</strong><span>错题知识点</span></div>
+              <div><strong id="mistakesMaterialCount">0</strong><span>所属资料</span></div>
+              <div><strong id="mistakesLapseCount">0</strong><span>累计失误</span></div>
+              <div><strong id="mistakesDueCount">0</strong><span>今日到期</span></div>
+            </div>
+          </header>
+          <div id="mistakesGroups" class="mistakes-groups"></div>
+        </section>
+
+        <section id="engineView" class="view engine-view is-hidden" aria-live="polite">
+          <div class="engine-toolbar">
+            <button id="engineExitBtn" class="button button-ghost compact" type="button">退出答题</button>
+            <div id="engineProgressLabel" class="engine-progress-label">准备开始</div>
+            <div class="engine-toolbar-actions">
+              <button id="engineHintBtn" class="button button-ghost compact" type="button">提示 <kbd>H</kbd></button>
+              <button id="engineThemeBtn" class="icon-button" type="button" aria-label="切换主题">☾</button>
+            </div>
+          </div>
+          <div id="engineMount" class="engine-mount"></div>
+          <div id="engineStatus" class="engine-status" aria-label="答题状态"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop is-hidden" aria-hidden="true"></div>
+
+  <section id="importModal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">JSON IMPORT</p>
+        <h2 id="importModalTitle">导入学习资料</h2>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-modal="importModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="import-mode-switch" role="group" aria-label="导入模式">
+        <button class="mode-option is-active" type="button" data-import-mode="learn">
+          <strong>新学导入</strong><span>按完整顺序学习</span>
+        </button>
+        <button class="mode-option" type="button" data-import-mode="review">
+          <strong>复习导入</strong><span>进入后优先复习</span>
+        </button>
+      </div>
+      <label class="form-row" for="importFolderSelect">
+        <span>放入文件夹</span>
+        <select id="importFolderSelect" class="select-input">
+          <option value="__root__">根目录</option>
+        </select>
+      </label>
+      <label id="jsonDropZone" class="drop-zone" for="jsonFileInput">
+        <input id="jsonFileInput" type="file" accept=".json,application/json,text/plain" hidden>
+        <span class="drop-icon">↓</span>
+        <strong>选择 JSON 文件</strong>
+        <small>也可以把文件拖到这里，或直接粘贴内容</small>
+      </label>
+      <div class="or-divider"><span>或粘贴 JSON</span></div>
+      <textarea id="jsonTextArea" class="code-input" rows="8" spellcheck="false" placeholder='{ "format": "math-quest-v1", ... }'></textarea>
+      <div id="importFeedback" class="inline-feedback is-hidden" role="status"></div>
+      <p class="form-note">支持 math-quest-v1、bio-quest-v2 与旧 bio-quest-v1。分段按资料 ID 合并；数学图片先按实际引用显示缺图，全稿收齐后核对图片清单。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="button button-ghost" type="button" data-close-modal="importModal">取消</button>
+      <button id="confirmImportBtn" class="button button-primary" type="button">校验并导入</button>
+    </div>
+  </section>
+
+  <section id="imagesModal" class="modal modal-wide is-hidden" role="dialog" aria-modal="true" aria-labelledby="imagesModalTitle">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">IMAGE CHECK</p>
+        <h2 id="imagesModalTitle">缺图清单</h2>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-modal="imagesModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="imagesModalIntro" class="modal-intro"></p>
+      <div id="missingImagesList" class="missing-images-list"></div>
+    </div>
+    <div class="modal-footer">
+      <span id="imageUploadHint" class="footer-note">请选择缺失的图片文件，系统会按文件名自动匹配。</span>
+      <button id="uploadImagesBtn" class="button button-primary" type="button">选择图片上传</button>
+      <input id="imagesFileInput" type="file" accept="image/*" multiple hidden>
+    </div>
+  </section>
+
+  <section id="folderPickerModal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="folderPickerModalTitle">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">MOVE MATERIAL</p>
+        <h2 id="folderPickerModalTitle">移动到文件夹</h2>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-modal="folderPickerModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="folderPickerIntro" class="modal-intro"></p>
+      <div id="folderPickerTree" class="folder-picker"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="button button-ghost" type="button" data-close-modal="folderPickerModal">取消</button>
+      <button id="confirmMoveBtn" class="button button-primary" type="button">移动到这里</button>
+    </div>
+  </section>
+
+  <section id="memoryModal" class="modal modal-wide is-hidden" role="dialog" aria-modal="true" aria-labelledby="memoryModalTitle">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">MUST REMEMBER</p>
+        <h2 id="memoryModalTitle">必背清单</h2>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-modal="memoryModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="memoryModalIntro" class="modal-intro"></p>
+      <div id="memoryList" class="memory-list"></div>
+    </div>
+    <div class="modal-footer">
+      <span class="footer-note">清单来自资料中的知识卡或分步讲解。</span>
+      <button id="copyMemoryBtn" class="button button-secondary" type="button">复制清单</button>
+      <button class="button button-primary" type="button" data-close-modal="memoryModal">完成</button>
+    </div>
+  </section>
+
+  <section id="settingsModal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">PREFERENCES</p>
+        <h2 id="settingsModalTitle">阅读设置</h2>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-modal="settingsModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-row">
+        <div><strong>主题</strong><p>夜间低饱和深蓝 / 日间雾白</p></div>
+        <div class="segmented-control">
+          <button type="button" data-theme-choice="night">夜间</button>
+          <button type="button" data-theme-choice="day">日间</button>
+        </div>
+      </div>
+      <div class="setting-row column">
+        <div><strong>正文大小</strong><p><span id="fontSizeValue">22</span> px</p></div>
+        <input id="fontSizeRange" class="range-input" type="range" min="17" max="30" step="1" value="22">
+      </div>
+      <div class="setting-row">
+        <div><strong>数据位置</strong><p>浏览器 IndexedDB，本机离线保存</p></div>
+        <span class="status-dot">仅本机</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="button button-primary" type="button" data-close-modal="settingsModal">完成</button>
+    </div>
+  </section>
+
+  <section id="promptModal" class="modal modal-small is-hidden" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
+    <div class="modal-header">
+      <h2 id="promptModalTitle">请输入</h2>
+      <button class="icon-button modal-close" type="button" data-close-modal="promptModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="promptModalMessage" class="modal-intro"></p>
+      <input id="promptModalInput" class="text-input" type="text" autocomplete="off">
+    </div>
+    <div class="modal-footer">
+      <button class="button button-ghost" type="button" data-close-modal="promptModal">取消</button>
+      <button id="promptModalConfirm" class="button button-primary" type="button">确定</button>
+    </div>
+  </section>
+
+  <section id="confirmModal" class="modal modal-small is-hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-header">
+      <h2 id="confirmModalTitle">请确认</h2>
+      <button class="icon-button modal-close" type="button" data-close-modal="confirmModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirmModalMessage" class="modal-intro"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="button button-ghost" type="button" data-close-modal="confirmModal">取消</button>
+      <button id="confirmModalOk" class="button button-danger" type="button">确认</button>
+    </div>
+  </section>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script>
+    window.addEventListener("error", function (event) {
+      if (!window.BioApp || !window.BioApp.App || !window.BioApp.App.showToast) return;
+      window.BioApp.App.showToast("运行出错：" + (event.message || "未知错误"), "error", 6000);
+    });
+  </script>
+</body>
+</html>
