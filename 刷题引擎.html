@@ -74,6 +74,11 @@
       width: min(100%, 1220px);
       margin: 0 auto;
       padding: 16px 16px 86px;
+      transition: grid-template-columns 180ms ease;
+    }
+
+    .shell.library-collapsed {
+      grid-template-columns: 52px minmax(0, 1fr);
     }
 
     .main-column {
@@ -267,6 +272,37 @@
       margin: 0;
       color: var(--text);
       font-size: 1.12rem;
+    }
+
+    .library-toggle-button {
+      flex: none;
+    }
+
+    .library-toggle-icon {
+      display: block;
+      font-size: 1.55rem;
+      line-height: 1;
+      transform: translateY(-1px);
+      transition: transform 180ms ease;
+    }
+
+    .shell.library-collapsed .library-panel {
+      padding: 8px;
+      overflow: hidden;
+    }
+
+    .shell.library-collapsed .library-header {
+      justify-content: center;
+      margin-bottom: 0;
+    }
+
+    .shell.library-collapsed .library-header > div,
+    .shell.library-collapsed .library-panel > :not(.library-header) {
+      display: none;
+    }
+
+    .shell.library-collapsed .library-toggle-icon {
+      transform: rotate(180deg);
     }
 
     .search-box {
@@ -2051,6 +2087,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      .shell,
+      .library-toggle-icon,
       .progress-fill,
       .option-row,
       .accuracy-ring-value {
@@ -2073,7 +2111,17 @@
           <p id="sidebar-eyebrow" class="eyebrow">资料库</p>
           <h2 id="sidebar-heading">文件夹</h2>
         </div>
-        <button id="close-library-button" class="icon-button mobile-only" type="button" aria-label="关闭资料库">×</button>
+        <button
+          id="toggle-library-button"
+          class="icon-button library-toggle-button"
+          type="button"
+          aria-label="收起资料库"
+          aria-controls="library-panel"
+          aria-expanded="true"
+          title="收起资料库"
+        >
+          <span class="library-toggle-icon" aria-hidden="true">‹</span>
+        </button>
       </div>
 
       <label class="search-box" for="library-search">
@@ -3833,9 +3881,10 @@
     const overwritePackButton = document.getElementById("overwrite-pack-button");
     const saveCopyButton = document.getElementById("save-copy-button");
     const cancelImportButton = document.getElementById("cancel-import-button");
+    const appShell = document.querySelector(".shell");
     const libraryPanel = document.getElementById("library-panel");
     const openLibraryButton = document.getElementById("open-library-button");
-    const closeLibraryButton = document.getElementById("close-library-button");
+    const toggleLibraryButton = document.getElementById("toggle-library-button");
     const drawerBackdrop = document.getElementById("drawer-backdrop");
     const librarySearch = document.getElementById("library-search");
     const newFolderButton = document.getElementById("new-folder-button");
@@ -4779,14 +4828,34 @@
       }, 1400);
     }
 
+    function setLibraryPanelExpanded(expanded) {
+      toggleLibraryButton.setAttribute("aria-expanded", String(expanded));
+      const nextLabel = expanded ? "收起资料库" : "展开资料库";
+      toggleLibraryButton.setAttribute("aria-label", nextLabel);
+      toggleLibraryButton.title = nextLabel;
+
+      if (window.matchMedia("(max-width: 820px)").matches) {
+        libraryPanel.classList.toggle("open", expanded);
+        drawerBackdrop.hidden = !expanded;
+        return;
+      }
+
+      appShell.classList.toggle("library-collapsed", !expanded);
+      drawerBackdrop.hidden = true;
+    }
+
     function openLibraryDrawer() {
-      libraryPanel.classList.add("open");
-      drawerBackdrop.hidden = false;
+      setLibraryPanelExpanded(true);
     }
 
     function closeLibraryDrawer() {
-      libraryPanel.classList.remove("open");
-      drawerBackdrop.hidden = true;
+      setLibraryPanelExpanded(false);
+    }
+
+    function toggleLibraryPanel() {
+      const expanded =
+        toggleLibraryButton.getAttribute("aria-expanded") !== "false";
+      setLibraryPanelExpanded(!expanded);
     }
 
     function folderDisplayName(folderId) {
@@ -8205,7 +8274,7 @@
     });
 
     openLibraryButton.addEventListener("click", openLibraryDrawer);
-    closeLibraryButton.addEventListener("click", closeLibraryDrawer);
+    toggleLibraryButton.addEventListener("click", toggleLibraryPanel);
     drawerBackdrop.addEventListener("click", closeLibraryDrawer);
 
     navLibraryButton.addEventListener("click", async () => {
