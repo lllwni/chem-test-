@@ -28,8 +28,8 @@
       --primary-soft: rgba(91, 127, 166, 0.16);
       --success-soft: rgba(110, 156, 122, 0.14);
       --error-soft: rgba(180, 115, 111, 0.15);
-      --reading-font-cn: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-      --reading-font-en: "Segoe UI", Arial, sans-serif;
+      --reading-font-cn: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC";
+      --reading-font-en: "Segoe UI", Arial;
       --reading-font-size: 1rem;
     }
 
@@ -51,7 +51,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: var(--reading-font-en), var(--reading-font-cn);
+      font-family: var(--reading-font-en), var(--reading-font-cn), sans-serif;
       line-height: 1.65;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
@@ -4207,11 +4207,11 @@
       );
       document.documentElement.style.setProperty(
         "--reading-font-cn",
-        chineseFont || '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+        chineseFont || '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"'
       );
       document.documentElement.style.setProperty(
         "--reading-font-en",
-        englishFont || '"Segoe UI", Arial, sans-serif'
+        englishFont || '"Segoe UI", Arial'
       );
       document.documentElement.dataset.themeFollowSystem =
         appSettings.appearance.followSystemTheme ? "true" : "false";
@@ -4230,9 +4230,9 @@
     }
 
     async function saveAppSettingsToStore() {
+      applyAppSettings();
       try {
         await store.saveAppSettings(appSettings);
-        applyAppSettings();
       } catch (error) {
         showNotice("保存设置失败：" + error.message, "error");
       }
