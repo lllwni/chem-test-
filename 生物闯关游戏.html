@@ -9,25 +9,15 @@
 
   <!--
     离线使用说明：
-    1. 在 index.html 同级新建 libs 文件夹。
-    2. 下载下面 4 个文件，保持文件名不变：
-       - marked.min.js
-       - katex.min.css
-       - katex.min.js
-       - mhchem.min.js
-       KaTeX 字体目录也需放在 libs/fonts/ 下（与 katex.min.css 中的路径相对应）。
-    3. 将本文件中对应的 CDN 地址替换为：
-       href="libs/katex.min.css"
-       src="libs/marked.min.js"
-       src="libs/katex.min.js"
-       src="libs/mhchem.min.js"
+    Markdown、公式与化学式所需的依赖均已放在 libs 文件夹中。
+    直接双击打开本页面即可使用，不需要联网加载 CDN。
   -->
 
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+  <link rel="stylesheet" href="libs/katex.min.css">
   <link rel="stylesheet" href="style.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/mhchem.min.js"></script>
+  <script defer src="libs/marked.min.js"></script>
+  <script defer src="libs/katex.min.js"></script>
+  <script defer src="libs/mhchem.min.js"></script>
   <script defer src="db.js"></script>
   <script defer src="srs.js"></script>
   <script defer src="renderer.js"></script>
