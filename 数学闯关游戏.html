@@ -18,6 +18,13 @@
   <script defer src="libs/marked.min.js"></script>
   <script defer src="libs/katex.min.js"></script>
   <script defer src="libs/mhchem.min.js"></script>
+  <script>
+    window.MathQuestStorageConfig = Object.freeze({
+      dbName: "math_quest_db_v1",
+      legacyDbName: "BioQuestDB",
+      migrateLegacy: true
+    });
+  </script>
   <script defer src="db.js"></script>
   <script defer src="srs.js"></script>
   <script defer src="renderer.js"></script>
