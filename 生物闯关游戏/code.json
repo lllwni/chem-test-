@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "packId": "phy-test-01",
+  "packName": "测试题包 · 牛顿定律",
+  "subject": "physics",
+  "source": "自编",
+  "images": [],
+  "groups": [],
+  "questions": [
+    {
+      "id": "q01",
+      "type": "single",
+      "stem": "某物体做匀加速直线运动，加速度 $a=2\\ \\text{m/s}^2$，从静止开始计时，则 2 s 末速度大小为（　）",
+      "options": [
+        { "key": "A", "text": "$2\\ \\text{m/s}$", "note": "错误：你把加速度的数值直接当成了速度。" },
+        { "key": "B", "text": "$4\\ \\text{m/s}$", "note": "正确：$v=at=2\\times 2=4\\ \\text{m/s}$。" },
+        { "key": "C", "text": "$8\\ \\text{m/s}$", "note": "错误：这里用了 $2at$，多乘了一个 2。" },
+        { "key": "D", "text": "无法确定", "note": "错误：初速度为零、加速度已知，结果可以确定。" }
+      ],
+      "answer": ["B"],
+      "explanation": "匀变速直线运动的速度公式为 $v=v_0+at$，代入 $v_0=0$ 得 $v=at=4\\ \\text{m/s}$。",
+      "tags": ["匀变速直线运动"],
+      "difficulty": 2
+    },
+    {
+      "id": "q02",
+      "type": "multiple",
+      "stem": "关于惯性，下列说法正确的是（　）",
+      "options": [
+        { "key": "A", "text": "质量越大，惯性越大", "note": "正确：质量是惯性大小的唯一量度。" },
+        { "key": "B", "text": "速度越大，惯性越大", "note": "错误：惯性与速度无关，只与质量有关。" },
+        { "key": "C", "text": "静止的物体也有惯性", "note": "正确：一切物体在任何运动状态下都有惯性。" },
+        { "key": "D", "text": "物体失重时惯性消失", "note": "错误：失重不改变质量，惯性不变。" }
+      ],
+      "answer": ["A", "C"],
+      "explanation": "惯性是物体保持原有运动状态的性质，其大小只由质量决定，与受力情况、运动状态无关。",
+      "tags": ["惯性"],
+      "difficulty": 1
+    },
+    {
+      "id": "q03",
+      "type": "fill",
+      "stem": "质量 $m=2\\ \\text{kg}$ 的物块放在水平面上，受水平拉力 $F=6\\ \\text{N}$，动摩擦因数 $\\mu=0.1$，$g$ 取 $10\\ \\text{m/s}^2$。则物块的加速度大小为 {{1}} $\\text{m/s}^2$，从静止开始 2 s 内的位移大小为 {{2}} m。",
+      "blanks": [
+        { "index": 1, "display": "$2$", "answers": ["2", "2.0"], "note": "$a=\\dfrac{F-\\mu mg}{m}=\\dfrac{6-2}{2}=2\\ \\text{m/s}^2$" },
+        { "index": 2, "display": "$4$", "answers": ["4", "4.0"], "note": "$x=\\dfrac{1}{2}at^2=\\dfrac{1}{2}\\times 2\\times 4=4\\ \\text{m}$" }
+      ],
+      "explanation": "先受力分析求出合力，再由牛顿第二定律求加速度，最后用运动学公式求位移。\n\n$$F_{合}=F-\\mu mg=ma$$",
+      "tags": ["牛顿第二定律"],
+      "difficulty": 2
+    }
+  ]
+}
