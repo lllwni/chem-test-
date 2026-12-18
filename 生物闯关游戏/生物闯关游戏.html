@@ -23,6 +23,8 @@
   <script defer src="renderer.js"></script>
   <script defer src="speech.js"></script>
   <script defer src="engine.js"></script>
+  <script defer src="game.js"></script>
+  <script defer src="game-ui.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -45,6 +47,12 @@
         <span id="librarySummary" class="topbar-note">资料保存在本机</span>
       </div>
       <div class="topbar-actions">
+        <div id="gameWallet" class="game-wallet is-hidden" aria-label="养成钱包"></div>
+        <button id="petTopBtn" class="pet-top-button" type="button" title="我的小人" aria-label="打开养成">
+          <span id="petTopAvatar" class="pet-top-avatar" aria-hidden="true">🐣</span>
+          <span class="pet-top-text">小人</span>
+          <strong id="petTopLevel">Lv.1</strong>
+        </button>
         <button id="missingImagesTopBtn" class="icon-button" type="button" title="缺图清单" aria-label="打开缺图清单">🖼️</button>
         <button id="themeToggleBtn" class="icon-button" type="button" title="切换日间/夜间主题" aria-label="切换主题">☾</button>
         <button id="settingsBtn" class="icon-button" type="button" title="设置" aria-label="打开设置">⚙</button>
@@ -182,7 +190,6 @@
               <span id="coursePartText"></span>
               <button id="courseMemoryBtn" class="button button-ghost compact" type="button">必背清单</button>
               <button id="courseManageImagesBtn" class="button button-ghost compact" type="button">管理图片</button>
-              <button id="courseRestartBtn" class="button button-ghost compact" type="button">重新学习</button>
               <button id="courseStartReviewBtn" class="button button-secondary compact" type="button">复习模式</button>
               <button id="courseStartLearnBtn" class="button button-primary compact" type="button">继续闯关</button>
             </div>
@@ -228,10 +235,27 @@
           <div id="mistakesGroups" class="mistakes-groups"></div>
         </section>
 
+        <section id="petView" class="view game-view is-hidden" aria-label="我的小人">
+          <div id="petMount" class="game-mount"></div>
+        </section>
+
+        <section id="roomView" class="view game-view is-hidden" aria-label="我的房间">
+          <div id="roomMount" class="game-mount"></div>
+        </section>
+
+        <section id="shopView" class="view game-view is-hidden" aria-label="养成商店">
+          <div id="shopMount" class="game-mount"></div>
+        </section>
+
+        <section id="bagView" class="view game-view is-hidden" aria-label="背包">
+          <div id="bagMount" class="game-mount"></div>
+        </section>
+
         <section id="engineView" class="view engine-view is-hidden" aria-live="polite">
           <div class="engine-toolbar">
             <button id="engineExitBtn" class="button button-ghost compact" type="button">退出答题</button>
             <div id="engineProgressLabel" class="engine-progress-label">准备开始</div>
+            <div id="enginePet" class="engine-pet is-hidden" aria-hidden="true"></div>
             <div class="engine-toolbar-actions">
               <button id="engineHintBtn" class="button button-ghost compact" type="button">提示 <kbd>H</kbd></button>
               <button id="engineThemeBtn" class="icon-button" type="button" aria-label="切换主题">☾</button>

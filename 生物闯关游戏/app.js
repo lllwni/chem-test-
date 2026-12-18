@@ -36,7 +36,8 @@
     engine: null,
     promptResolver: null,
     confirmResolver: null,
-    progressSaveTimer: null
+    progressSaveTimer: null,
+    gameReady: false
   };
 
   function $(id) {
@@ -248,11 +249,17 @@
   }
 
   function showView(name) {
-    ["homeView", "courseView", "mistakesView", "engineView"].forEach((id) => {
+    [
+      "homeView", "courseView", "mistakesView", "petView", "roomView",
+      "shopView", "bagView", "engineView"
+    ].forEach((id) => {
       $(id).classList.toggle("is-hidden", id !== `${name}View`);
     });
     app.activeView = name;
     if (window.innerWidth < 1080) $("sidebar").classList.remove("is-open");
+    if (BioApp.GameUI && typeof BioApp.GameUI.render === "function") {
+      BioApp.GameUI.render(name);
+    }
   }
 
   function ensureSidebarSettingsButton() {
@@ -1019,6 +1026,7 @@
     app.activeMaterial = items[0].material;
     app.activeMaterialId = items[0].material.id;
     showView("engine");
+    if (app.gameReady && BioApp.GameUI) BioApp.GameUI.beginSession();
     app.engine.start({
       material: items[0].material,
       mode: "review",
@@ -1601,6 +1609,7 @@
     app.activeMaterialId = material.id;
     app.activeMaterial = material;
     showView("engine");
+    if (app.gameReady && BioApp.GameUI) BioApp.GameUI.beginSession();
     try {
       app.engine.start({
         material,
@@ -1613,6 +1622,30 @@
       console.error(error);
       showToast(`无法开始答题：${error.message}`, "error", 6000);
       showView("course");
+    }
+  }
+
+  async function restartLearning(material) {
+    if (!material || app.restartPending) return;
+    app.restartPending = true;
+    const learnButton = $("courseStartLearnBtn");
+    const previousProgress = material.progress;
+    const previousUpdatedAt = material.updatedAt;
+    clearTimeout(app.progressSaveTimer);
+    material.progress = BioApp.Data.newProgress();
+    material.progress.lastOpenedAt = new Date().toISOString();
+    if (learnButton) learnButton.disabled = true;
+    try {
+      await DB.saveMaterial(material);
+      await startEngine(material, "learn", null, false);
+    } catch (error) {
+      material.progress = previousProgress;
+      material.updatedAt = previousUpdatedAt;
+      console.error(error);
+      showToast("重置学习进度失败，请检查浏览器存储权限。", "error", 6000);
+    } finally {
+      app.restartPending = false;
+      if (learnButton) learnButton.disabled = !materialStats(material).levels;
     }
   }
 
@@ -1949,8 +1982,56 @@
       onProgress: scheduleProgressSave,
       onSrsChange: () => refreshReviewDashboard(),
       onExit: () => returnToCourse(app.activeMaterial),
-      onFinished: (material) => returnToCourse(material)
+      onFinished: (material) => returnToCourse(material),
+      onAnswerResult: (event) => {
+        if (!app.gameReady || !BioApp.Game) return null;
+        try {
+          const result = BioApp.Game.recordAnswer(event);
+          return result ? result.reward : null;
+        } catch (error) {
+          console.warn("养成奖励结算失败，学习流程不受影响。", error);
+          return null;
+        }
+      },
+      onPointRead: (event) => {
+        if (!app.gameReady || !BioApp.Game) return;
+        try {
+          BioApp.Game.recordRead(event);
+        } catch (error) {
+          console.warn("养成阅读记录失败，学习流程不受影响。", error);
+        }
+      }
     });
+  }
+
+  function setupGame() {
+    if (!BioApp.Game || !BioApp.GameUI) {
+      console.warn("养成模块文件缺失，已禁用养成功能。");
+      app.gameReady = false;
+      if (BioApp.GameUI && typeof BioApp.GameUI.setUnavailable === "function") {
+        BioApp.GameUI.setUnavailable();
+      }
+      return;
+    }
+    try {
+      const result = BioApp.Game.init();
+      if (!result || !result.ready) throw new Error("养成存档初始化失败。");
+      BioApp.GameUI.init({
+        navigate: (destination) => {
+          if (["pet", "room", "shop", "bag"].includes(destination)) showView(destination);
+        },
+        notify: showToast
+      });
+      app.gameReady = true;
+    } catch (error) {
+      console.warn("养成模块初始化失败，已禁用养成功能；学习功能继续运行。", error);
+      app.gameReady = false;
+      try {
+        if (typeof BioApp.GameUI.setUnavailable === "function") BioApp.GameUI.setUnavailable();
+      } catch (uiError) {
+        console.warn("养成界面禁用失败。", uiError);
+      }
+    }
   }
 
   function demoData() {
@@ -2381,10 +2462,12 @@
     $("courseStartLearnBtn").addEventListener("click", () => {
       if (!app.activeMaterial) return;
       const stats = materialStats(app.activeMaterial);
-      startEngine(app.activeMaterial, "learn", stats.firstUnpassedPointId, false);
-    });
-    $("courseRestartBtn").addEventListener("click", () => {
-      if (app.activeMaterial) startEngine(app.activeMaterial, "learn", null, false);
+      if (!stats.levels) return;
+      if (stats.firstUnpassedPointId) {
+        startEngine(app.activeMaterial, "learn", stats.firstUnpassedPointId, false);
+        return;
+      }
+      restartLearning(app.activeMaterial);
     });
     $("courseStartReviewBtn").addEventListener("click", () => {
       if (app.activeMaterial) startEngine(app.activeMaterial, "review", null, false);
@@ -2405,6 +2488,12 @@
 
     $("themeToggleBtn").addEventListener("click", toggleTheme);
     $("engineThemeBtn").addEventListener("click", toggleTheme);
+    $("petTopBtn").addEventListener("click", (event) => {
+      event.preventDefault();
+      if (app.engine && app.engine.state) app.engine.stop(false);
+      app.reviewContext = null;
+      showView("pet");
+    });
     $("settingsBtn").addEventListener("click", openSettings);
     if ($("sidebarSettingsBtn")) $("sidebarSettingsBtn").addEventListener("click", openSettings);
     $("settingsModal").addEventListener("click", (event) => {
@@ -2511,6 +2600,7 @@
       app.expandedFolders = new Set(Array.isArray(expandedFolders) ? expandedFolders : []);
       setSidebarCollapsed(Boolean(collapsed));
       await loadStoredFonts();
+      setupGame();
       setupEngine();
       bindEvents();
       await loadLibrary();

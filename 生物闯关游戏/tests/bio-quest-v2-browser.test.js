@@ -974,3 +974,293 @@ test("v2 在手机宽度下正文、公式与按钮不横向溢出", { skip: !fi
     assert.ok(questionWidth <= 391, `题目页横向溢出：${questionWidth}`);
   });
 });
+
+test("养成四个页面与顶部钱包在 390px 下不横向溢出", { skip: !findBrowser() }, async () => {
+  await runIndexBrowserTest(async ({ evaluate, send }) => {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true
+    });
+    await evaluate("document.getElementById('petTopBtn').click()");
+    const destinations = [
+      ["pet", null],
+      ["room", '[data-game-nav="room"]'],
+      ["shop", '[data-game-nav="shop"]'],
+      ["bag", '[data-game-nav="bag"]']
+    ];
+    for (const [name, selector] of destinations) {
+      if (selector) {
+        if (name === "bag") {
+          await evaluate('document.querySelector(\'[data-game-nav="pet"]\').click()');
+          await evaluate('document.querySelector(\'[data-game-nav="bag"]\').click()');
+        } else {
+          await evaluate(`document.querySelector('${selector}').click()`);
+        }
+      }
+      const metrics = await evaluate(`(() => {
+        const view = Array.from(document.querySelectorAll(".view")).find((element) => !element.classList.contains("is-hidden"));
+        const wallet = document.getElementById("gameWallet");
+        const walletRect = wallet.getBoundingClientRect();
+        const mount = document.getElementById("${name}Mount");
+        return {
+          viewId: view ? view.id : "",
+          viewport: window.innerWidth,
+          pageWidth: document.documentElement.scrollWidth,
+          walletHidden: wallet.classList.contains("is-hidden"),
+          walletWidth: walletRect.width,
+          walletRight: walletRect.right,
+          contentWidth: mount.getBoundingClientRect().width
+        };
+      })()`);
+      assert.equal(metrics.viewId, `${name}View`, JSON.stringify(metrics));
+      assert.equal(metrics.walletHidden, false, JSON.stringify(metrics));
+      assert.ok(metrics.walletWidth > 0, JSON.stringify(metrics));
+      assert.ok(metrics.walletRight <= metrics.viewport + 1, JSON.stringify(metrics));
+      assert.ok(metrics.contentWidth <= metrics.viewport, JSON.stringify(metrics));
+      assert.ok(
+        metrics.pageWidth <= metrics.viewport + 1,
+        `${name} 页面横向溢出：${JSON.stringify(metrics)}`
+      );
+    }
+  });
+});
+
+test("完成 v2 检查题后钱包立即增加并出现奖励飘字", { skip: !findBrowser() }, async () => {
+  const sample = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "..", "bio-quest-v2-sample.json"), "utf8")
+  );
+  await runIndexBrowserTest(async ({ evaluate }) => {
+    const initial = await evaluate(`(async () => {
+      const imported = await BioApp.Data.importData(${JSON.stringify(sample)}, "learn");
+      const material = imported.material;
+      material.mode = "learn";
+      material.studyMode = "learn";
+      material.data.mode = "learn";
+      await BioApp.DB.saveMaterial(material);
+      const state = BioApp.App.state;
+      state.activeMaterial = material;
+      state.activeMaterialId = material.id;
+      BioApp.GameUI.beginSession();
+      state.engine.start({
+        material,
+        mode: "learn",
+        startPointId: null,
+        finalOnly: false,
+        includeFinal: true
+      });
+      return {
+        coin: document.querySelector('[data-wallet-currency="coin"] .wallet-amount').textContent,
+        teach: Boolean(document.getElementById("v2NextBtn"))
+      };
+    })()`);
+    assert.deepEqual(initial, { coin: "0", teach: true });
+
+    await evaluate(`(() => {
+      document.getElementById("v2NextBtn").click();
+      document.getElementById("v2NextBtn").click();
+      const correct = document.querySelector('#questionBody [data-original-option="1"]');
+      if (!correct) throw new Error("没有找到 v2 检查题的正确选项");
+      correct.click();
+      document.getElementById("submitAnswerBtn").click();
+    })()`);
+    const result = await evaluate(`(() => ({
+      coin: document.querySelector('[data-wallet-currency="coin"] .wallet-amount').textContent,
+      feedbackCorrect: Boolean(document.querySelector("#feedbackSlot .feedback-panel.is-correct")),
+      rewardFloat: Boolean(document.querySelector(".game-reward-float")),
+      savedCorrect: BioApp.Game.getSave().knowledge[${JSON.stringify(sample.id + "::" + sample.levels[0].points[0].id)}].correct
+    }))()`);
+    assert.equal(result.coin, "5");
+    assert.equal(result.feedbackCorrect, true);
+    assert.equal(result.rewardFloat, true);
+    assert.equal(result.savedCorrect, 1);
+
+    const summary = await evaluate(`(async () => {
+      document.querySelector("#feedbackSlot .feedback-panel button").click();
+      document.getElementById("v2NextBtn").click();
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const panel = document.getElementById("v2SummaryGameRewards");
+        if (panel && panel.textContent.includes("知识币")) {
+          return panel.textContent.replace(/\\s+/g, " ").trim();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return "";
+    })()`);
+    assert.match(summary, /本次收获/);
+    assert.match(summary, /知识币/);
+    assert.match(summary, /\+5/);
+  });
+});
+
+test("新学模式重学会清空整份资料进度并重新作答检查题", { skip: !findBrowser() }, async () => {
+  const sample = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "..", "bio-quest-v2-sample.json"), "utf8")
+  );
+  await runIndexBrowserTest(async ({ evaluate }) => {
+    const result = await evaluate(`(async () => {
+      const imported = await BioApp.Data.importData(${JSON.stringify(sample)}, "learn");
+      const material = imported.material;
+      const pointId = material.data.levels[0].points[0].id;
+      const questionId = material.data.levels[0].points[0].lesson_steps.find((step) => step.kind === "check").question_id;
+      material.progress = {
+        ...BioApp.Data.newProgress(),
+        passed: [pointId],
+        pending: [{ pointId, levelId: material.data.levels[0].id, levelIndex: 0, name: "旧待巩固", lastKind: "choice" }],
+        v1: {
+          currentPointId: pointId,
+          points: { [pointId]: { stage: "done", questionIndex: 1, remedyIndex: 0, failedKind: "", attempt: { hadWrong: true } } },
+          srsRecorded: [pointId]
+        },
+        v2: {
+          currentPointId: pointId,
+          points: { [pointId]: { stepIndex: 3, checks: { [questionId]: { status: "correct", attempts: 1, hadWrong: false } } } },
+          srsRecorded: [pointId]
+        }
+      };
+      await BioApp.DB.saveMaterial(material);
+      const state = BioApp.App.state;
+      state.activeMaterial = material;
+      state.activeMaterialId = material.id;
+      document.getElementById("courseStartLearnBtn").click();
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (state.engine.state) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const stored = await BioApp.DB.get("materials", material.id);
+        if (stored && stored.progress && stored.progress.v2 && stored.progress.v2.points[pointId]) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const saved = await BioApp.DB.get("materials", material.id);
+      document.getElementById("v2NextBtn").click();
+      document.getElementById("v2NextBtn").click();
+      return {
+        duplicateRestartButton: Boolean(document.getElementById("courseRestartBtn")),
+        passed: saved.progress.passed,
+        pending: saved.progress.pending,
+        hasV1Progress: Boolean(saved.progress.v1),
+        stepIndex: state.engine.state.v2Run.stepIndex,
+        checks: state.engine.state.v2Run.checks,
+        questionVisible: Boolean(document.getElementById("questionStem")),
+        completedCheckVisible: Boolean(document.querySelector(".v2-completed-check"))
+      };
+    })()`);
+
+    assert.equal(result.duplicateRestartButton, false);
+    assert.deepEqual(result.passed, []);
+    assert.deepEqual(result.pending, []);
+    assert.equal(result.hasV1Progress, false);
+    assert.equal(result.stepIndex, 2);
+    assert.deepEqual(result.checks, {});
+    assert.equal(result.questionVisible, true);
+    assert.equal(result.completedCheckVisible, false);
+  });
+});
+
+test("商店购买、背包批量喂养、升级反馈与刷新后存档保留", { skip: !findBrowser() }, async () => {
+  await runIndexBrowserTest(async ({ evaluate, send }) => {
+    await evaluate(`(() => {
+      for (let index = 0; index < 10; index += 1) {
+        BioApp.Game.recordAnswer({
+          materialId: "browser-seed",
+          pointId: "point-" + index,
+          questionId: "q-" + index,
+          finalIndex: null,
+          mode: "learn",
+          source: "v1",
+          correct: true
+        });
+      }
+      document.getElementById("petTopBtn").click();
+      document.querySelector('[data-game-nav="shop"]').click();
+    })()`);
+    const initialShop = await evaluate(`(() => ({
+      wallet: document.querySelector('[data-wallet-currency="coin"] .wallet-amount').textContent,
+      appleEnabled: !document.querySelector('[data-game-action="buy"][data-item-id="apple"]').disabled,
+      lockedText: document.querySelector('.game-item-card [data-item-id="energy_bar"], .game-item-card .is-locked') ? document.querySelector('.game-item-card .is-locked').textContent.trim() : ""
+    }))()`);
+    assert.equal(initialShop.wallet, "50");
+    assert.equal(initialShop.appleEnabled, true);
+    assert.match(initialShop.lockedText, /Lv\.2 解锁/);
+
+    await evaluate(`(() => {
+      for (let index = 0; index < 10; index += 1) {
+        const buy = document.querySelector('[data-game-action="buy"][data-item-id="apple"]');
+        if (!buy) throw new Error("第 " + (index + 1) + " 次购买时找不到苹果");
+        buy.click();
+      }
+      document.querySelector('[data-game-nav="bag"]').click();
+    })()`);
+    const bagBefore = await evaluate(`(() => {
+      const row = document.querySelector('[data-bag-item="apple"]');
+      return {
+        row: Boolean(row),
+        text: row ? row.textContent.replace(/\\s+/g, " ").trim() : "",
+        batchCount: row && row.querySelector('[data-feed-count]:not([data-feed-count="1"])')
+          ? row.querySelector('[data-feed-count]:not([data-feed-count="1"])').dataset.feedCount
+          : ""
+      };
+    })()`);
+    assert.equal(bagBefore.row, true);
+    assert.match(bagBefore.text, /×10/);
+    assert.equal(bagBefore.batchCount, "10");
+
+    const afterFeed = await evaluate(`(() => {
+      const batch = document.querySelector('[data-feed-count="10"]');
+      batch.click();
+      const save = BioApp.Game.getSave();
+      return {
+        str: save.attributes.str,
+        level: save.level,
+        inventoryEmpty: !save.inventory.apple,
+        levelOverlay: Boolean(document.getElementById("gameLevelUpOverlay")),
+        actionFloat: (() => {
+          const floats = Array.from(document.querySelectorAll(".game-action-float"));
+          return floats.length ? floats[floats.length - 1].textContent : "";
+        })(),
+        topLevel: document.getElementById("petTopLevel").textContent,
+        emptyState: document.querySelector("#bagMount .game-empty")
+          ? document.querySelector("#bagMount .game-empty").textContent.replace(/\\s+/g, " ").trim()
+          : ""
+      };
+    })()`);
+    assert.equal(afterFeed.str, 10);
+    assert.equal(afterFeed.level, 2);
+    assert.equal(afterFeed.inventoryEmpty, true);
+    assert.equal(afterFeed.levelOverlay, true);
+    assert.match(afterFeed.actionFloat, /体力 \+10/);
+    assert.equal(afterFeed.topLevel, "Lv.2");
+    assert.match(afterFeed.emptyState, /背包空空的/);
+
+    await send("Page.reload", { ignoreCache: true });
+    let restored = null;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      try {
+        restored = await evaluate(`(() => {
+          if (!window.BioApp || !BioApp.Game || !BioApp.Game.isAvailable()) return null;
+          const save = BioApp.Game.getSave();
+          return {
+            str: save.attributes.str,
+            level: save.level,
+            coin: save.wallet.coin,
+            topLevel: document.getElementById("petTopLevel").textContent,
+            wallet: document.querySelector('[data-wallet-currency="coin"] .wallet-amount').textContent
+          };
+        })()`);
+        if (restored) break;
+      } catch (_) {
+        // 页面重载期间执行上下文可能短暂失效。
+      }
+      await delay(50);
+    }
+    assert.deepEqual(restored, {
+      str: 10,
+      level: 2,
+      coin: 0,
+      topLevel: "Lv.2",
+      wallet: "0"
+    });
+  });
+});

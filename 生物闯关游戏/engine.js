@@ -71,6 +71,8 @@
       this.onSrsChange = this.options.onSrsChange || function () {};
       this.onExit = this.options.onExit || function () {};
       this.onFinished = this.options.onFinished || function () {};
+      this.onAnswerResult = this.options.onAnswerResult || function () {};
+      this.onPointRead = this.options.onPointRead || function () {};
       this.state = null;
       this.handleKeydown = this.handleKeydown.bind(this);
     }
@@ -143,7 +145,11 @@
         hintShown: false,
         altShown: false,
         inlineSelectCounter: 0,
-        attemptTracker: null
+        attemptTracker: null,
+        questionInstanceSeq: 0,
+        currentQuestionInstance: 0,
+        currentQuestionSettled: false,
+        readPointIds: new Set()
       };
 
       const initialPending = Array.from(pendingMap.values());
@@ -235,7 +241,11 @@
         hintShown: false,
         altShown: false,
         inlineSelectCounter: 0,
-        attemptTracker: null
+        attemptTracker: null,
+        questionInstanceSeq: 0,
+        currentQuestionInstance: 0,
+        currentQuestionSettled: false,
+        readPointIds: new Set()
       };
 
       document.addEventListener("keydown", this.handleKeydown);
@@ -412,6 +422,11 @@
         if (isLast) this.completeV2Point();
         else this.advanceV2Step();
       });
+      const firstTeachIndex = (point.lesson_steps || [])
+        .findIndex((item) => item && item.kind === "teach");
+      if (stepIndex === firstTeachIndex) {
+        this.markPointRead(point, "v2", this.state.material);
+      }
       if (Speech.isAutoRead()) readStep();
       this.updateStatus(point.name);
     }
@@ -658,6 +673,7 @@
             <div><strong>${this.state.stats.wrong}</strong><span>答错题次</span></div>
             <div><strong>${elapsed}</strong><span>学习分钟</span></div>
           </div>
+          <section id="v2SummaryGameRewards" class="summary-game-rewards" aria-label="本次养成收获"></section>
           <div id="v2SummaryMarkdown"></div>
           <div class="summary-actions">
             <button id="v2SummaryContinueBtn" class="button button-primary" type="button">返回课程地图</button>
@@ -841,6 +857,26 @@
       });
     }
 
+    markPointRead(point, source, material) {
+      if (!this.state || !point || !point.id) return;
+      const pointId = point.id;
+      if (!this.state.readPointIds) this.state.readPointIds = new Set();
+      if (this.state.readPointIds.has(pointId)) return;
+      this.state.readPointIds.add(pointId);
+      const activeMaterial = material || this.state.material || {};
+      const event = {
+        materialId: activeMaterial.id || "",
+        pointId,
+        mode: "learn",
+        source
+      };
+      try {
+        this.onPointRead(event);
+      } catch (error) {
+        console.warn("阅读记录回调失败，学习流程继续。", error);
+      }
+    }
+
     showCard(task) {
       const { point, level } = task;
       Speech.stop();
@@ -944,6 +980,7 @@
         flipButton.textContent = "再次翻面";
         startButton.disabled = false;
         card.focus();
+        this.markPointRead(point, "v1", task.material || this.state.material);
         if (Speech.isAutoRead()) readCardSide();
       };
 
@@ -1328,6 +1365,9 @@
       if (!this.state) return;
       Speech.stop();
       this.state.phase = "question";
+      this.state.questionInstanceSeq = (Number(this.state.questionInstanceSeq) || 0) + 1;
+      this.state.currentQuestionInstance = this.state.questionInstanceSeq;
+      this.state.currentQuestionSettled = false;
       this.state.currentQuestion = question;
       this.state.currentContext = context;
       this.state.hintShown = false;
@@ -1561,6 +1601,53 @@
       note.textContent = "";
     }
 
+    emitAnswerResult(result, context) {
+      if (!this.state || !result || this.state.currentQuestionSettled) return null;
+      if (result.status !== "correct" && result.status !== "wrong") return null;
+      this.state.currentQuestionSettled = true;
+      const task = this.state.currentTask || {};
+      const question = this.state.currentQuestion || {};
+      const activeMaterial = (context && context.material)
+        || task.material
+        || this.state.material
+        || {};
+      const isFinal = Boolean((context && context.final) || task.kind === "final");
+      const isRemedy = Boolean(context && (context.v2Remedy || context.remedy || context.retry));
+      let source = "v1";
+      if (isFinal) source = "final";
+      else if (context && context.v2Check) source = "v2";
+      else if (isRemedy) source = "remedy";
+      else if (context && context.reviewPoint) source = "review";
+      const mode = isFinal
+        ? "final"
+        : (this.state.wrongBookMode
+          ? "wrong"
+          : ((this.state.mode === "review" || this.state.crossMaterialReview) ? "review" : "learn"));
+      const pointId = isFinal
+        ? null
+        : ((context && context.point && context.point.id)
+          || (task.point && task.point.id)
+          || null);
+      const hasQuestionId = question.id != null && String(question.id).trim() !== "";
+      const event = {
+        materialId: activeMaterial.id || "",
+        pointId,
+        questionId: hasQuestionId ? String(question.id) : null,
+        finalIndex: isFinal ? Math.max(0, Math.floor(Number(task.questionIndex) || 0)) : null,
+        mode,
+        source,
+        correct: result.status === "correct"
+      };
+      let reward = null;
+      try {
+        reward = this.onAnswerResult(event);
+      } catch (error) {
+        console.warn("答题结果回调失败，学习流程继续。", error);
+      }
+      this.state.lastAnswerReward = reward == null ? null : reward;
+      return reward;
+    }
+
     submitQuestion() {
       if (!this.state) return;
       if (this.state.phase === "feedback") {
@@ -1590,6 +1677,7 @@
       this.lockQuestionInputs();
       this.applyAnswerHighlights(result);
       this.recordAttemptOutcome(result, this.state.currentContext);
+      this.emitAnswerResult(result, this.state.currentContext);
       if (result.status === "correct") {
         this.state.stats.correct += 1;
         this.handleCorrect(result);
@@ -2131,6 +2219,7 @@
               : `你已通过 ${this.state.passed.size} 个知识点。错题与跳过项已保存在本机进度中。`}</p>
           </div>
           <div class="result-metrics">${metrics}</div>
+          <section id="summaryGameRewards" class="summary-game-rewards" aria-label="本次养成收获"></section>
           <div id="summaryMarkdown"></div>
           <div class="summary-actions">
             <button id="copySummaryBtn" class="button button-secondary" type="button">复制 Markdown 原文</button>
